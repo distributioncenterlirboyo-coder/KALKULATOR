@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kalkulator Faktur Cerdas & OCR</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* Kustomisasi gaya range slider agar senada dengan UI */
+    input[type="range"]::-webkit-slider-thumb {
+      background: #4f46e5;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 font-sans">
+
+  <div id="app" class="max-w-7xl mx-auto space-y-6">
+    
+    <!-- HEADER APLIKASI -->
+    <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-2xl p-6 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="bg-blue-500 text-xs font-bold uppercase px-2.5 py-1 rounded-full text-white tracking-wider">
+            Model Pintar OCR
+          </span>
+          <span class="text-slate-300 text-sm">Faktur & Pembulatan Ritel</span>
+        </div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight">Kalkulator Faktur Otomatis + Deteksi Foto</h1>
+        <p class="text-blue-100 text-sm mt-1 max-w-2xl">
+          Unggah foto faktur tunai Anda atau masukkan data secara manual. Bandingkan langsung total tagihan dengan lembar fisik untuk memverifikasi kecocokan harga!
+        </p>
+      </div>
+      <button 
+        onclick="handleReset()"
+        class="flex items-center gap-2 bg-white/10 hover:bg-white/20 active:scale-95 transition-all text-white px-4 py-2.5 rounded-xl text-sm font-semibold border border-white/20 shadow-inner"
+      >
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        Reset Faktur Asli
+      </button>
+    </div>
+
+    <!-- INTEGRASI UPLOAD FOTO (OCR GEMINI) -->
+    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+      <div class="flex flex-col md:flex-row gap-6 items-center">
+        
+        <div class="w-full md:w-1/3 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 hover:border-blue-500 transition-colors bg-slate-50 cursor-pointer relative">
+          <input 
+            type="file" 
+            accept="image/*" 
+            id="image-upload"
+            onchange="handleImageUpload(event)"
+            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+          <div class="text-center space-y-2 pointer-events-none">
+            <div class="bg-blue-100 p-3 rounded-full inline-block text-blue-600">
+              <i data-lucide="camera" class="w-6 h-6"></i>
+            </div>
+            <div class="font-bold text-slate-700 text-sm">Pilih atau Ambil Foto Faktur</div>
+            <div class="text-slate-400 text-xs">Mendukung file JPG, PNG, atau WEBP</div>
+          </div>
+        </div>
+
+        <div class="w-full md:w-2/3 space-y-3">
+          <h3 class="font-bold text-slate-800 flex items-center gap-2 text-base">
+            <i data-lucide="file-text" class="text-blue-600 w-5 h-5"></i>
+            Status Pembacaan AI
+          </h3>
+          
+          <div id="ocr-status-default" class="text-sm text-slate-500">
+            Unggah foto faktur seperti <strong class="font-semibold text-slate-700">"IMG-20260122-WA0002.jpg"</strong> untuk mencoba ekstraksi baris produk, harga dasar, dan potongan harga secara otomatis dari kertas nota ke sistem tabel.
+          </div>
+
+          <div id="ocr-status-analyzing" class="hidden flex items-center gap-3 bg-blue-50 border border-blue-200 text-blue-800 p-4 rounded-xl text-sm font-medium animate-pulse">
+            <i data-lucide="refresh-cw" class="w-5 h-5 animate-spin"></i>
+            <span>Sedang memindai gambar faktur & memetakan koordinat tabel produk...</span>
+          </div>
+
+          <div id="ocr-status-error" class="hidden bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-xl text-sm font-medium flex items-center gap-2">
+            <i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i>
+            <span id="ocr-error-text">Gagal membaca foto otomatis.</span>
+          </div>
+
+          <div id="ocr-status-success" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-xl text-sm font-medium flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-5 h-5 flex-shrink-0"></i>
+            <span>Berhasil mengekstrak data produk! Tabel di bawah ini telah diperbarui secara otomatis sesuai data faktur fisik Anda.</span>
+          </div>
+
+          <div id="image-preview-container" class="hidden flex gap-3 items-center">
+            <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 shadow-sm">
+              <img id="image-preview" src="" alt="Preview" class="object-cover w-full h-full" />
+            </div>
+            <div class="text-xs text-slate-500">
+              <div>Faktur berhasil diunggah.</div>
+              <button 
+                onclick="removeImage()"
+                class="text-rose-600 font-bold hover:underline mt-1"
+              >
+                Hapus Foto
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- BAR UTILITY CONFIG -->
+    <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+      
+      <!-- PPN MODE -->
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2 text-slate-700">
+          <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+          <span class="text-xs font-bold uppercase tracking-wider">Perhitungan Pajak</span>
+        </div>
+        <div class="inline-flex rounded-lg p-1 bg-slate-100 w-full">
+          <button 
+            id="btn-ppn-include"
+            onclick="togglePpnMode(true)"
+            class="flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm"
+          >
+            Include PPN (Bawaan)
+          </button>
+          <button 
+            id="btn-ppn-exclude"
+            onclick="togglePpnMode(false)"
+            class="flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900"
+          >
+            Exclude PPN
+          </button>
+        </div>
+      </div>
+
+      <!-- TARGET MARGIN -->
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center text-slate-700">
+          <div class="flex items-center gap-2">
+            <i data-lucide="percent" class="w-4 h-4 text-indigo-600"></i>
+            <span class="text-xs font-bold uppercase tracking-wider">Target Margin Untung Toko</span>
+          </div>
+          <span id="margin-value-label" class="text-xs font-extrabold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md">
+            15%
+          </span>
+        </div>
+        <input 
+          type="range" 
+          min="5" 
+          max="50" 
+          value="15" 
+          id="margin-slider"
+          oninput="updateMargin(this.value)"
+          class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+        />
+      </div>
+
+      <!-- METHODE ROUNDING -->
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2 text-slate-700">
+          <i data-lucide="coins" class="w-4 h-4 text-emerald-600"></i>
+          <span class="text-xs font-bold uppercase tracking-wider">Sistem Pembulatan Harga</span>
+        </div>
+        <select 
+          id="rounding-select" 
+          onchange="updateRounding(this.value)"
+          class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-700 focus:outline-none"
+        >
+          <option value="1">Tanpa Pembulatan (Desimal Asli)</option>
+          <option value="50">Bulatkan Ke Atas Kelipatan Rp 50</option>
+          <option value="100">Bulatkan Ke Atas Kelipatan Rp 100</option>
+          <option value="500" selected>Bulatkan Ke Atas Kelipatan Rp 500 (Disarankan)</option>
+          <option value="1000">Bulatkan Ke Atas Kelipatan Rp 1.000</option>
+        </select>
+      </div>
+
+    </div>
+
+    <!-- TABEL 1: EDIT / INPUT FAKTUR TUNAI -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="calculator" class="text-blue-600 w-5 h-5"></i>
+          <h2 class="font-extrabold text-slate-800 text-base">Tabel Edit Data (Faktur Tunai)</h2>
+        </div>
+        <button 
+          onclick="handleAddItem()"
+          class="flex items-center gap-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 active:scale-95 transition-all px-3 py-1.5 rounded-lg text-xs font-bold"
+        >
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          Tambah Produk Manual
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100/70 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+              <th class="py-3 px-4">Nama Produk / Kode</th>
+              <th class="py-3 px-2 text-center w-20">Qty (Ctn)</th>
+              <th class="py-3 px-2 text-center w-28">Harga/Ctn (Gross)</th>
+              <th class="py-3 px-2 text-center w-24">Disc/Ctn</th>
+              <th class="py-3 px-2 text-center w-20">Isi/Ctn</th>
+              <th class="py-3 px-4 text-right">Harga Bersih /Ctn</th>
+              <th class="py-3 px-4 text-right">Subtotal Netto</th>
+              <th class="py-3 px-2 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="invoice-table-body" class="divide-y divide-slate-100 text-sm">
+            <!-- Isi di-generate dinamis oleh JS -->
+          </tbody>
+          <tfoot>
+            <tr class="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900 text-sm">
+              <td class="py-4 px-4 text-left">TOTAL FAKTUR</td>
+              <td id="total-qty-ctn" class="py-4 px-2 text-center font-mono">0 Ctn</td>
+              <td class="py-4 px-2 text-center">-</td>
+              <td id="total-disc" class="py-4 px-2 text-center text-rose-600 font-mono">0</td>
+              <td class="py-4 px-2 text-center">-</td>
+              <td class="py-4 px-4 text-right">-</td>
+              <td id="grand-total-invoice" class="py-4 px-4 text-right text-blue-700 font-mono text-base">
+                Rp 0
+              </td>
+              <td class="py-4 px-2"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- TABEL 2: REKAPITULASI HASIL HITUNG DAN PEMBULATAN -->
+    <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-100 bg-indigo-50/50 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="trending-up" class="text-indigo-600 w-5 h-5"></i>
+          <h2 class="font-extrabold text-slate-800 text-base">Tabel Perbandingan & Pembulatan Ritel</h2>
+        </div>
+        <span class="text-xs font-bold text-indigo-700 bg-indigo-100/50 px-3 py-1 rounded-full">
+          Kalkulasi Ritel
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+              <th class="py-3 px-4">Nama Produk</th>
+              <th class="py-3 px-2 text-center">Total Unit/Pcs</th>
+              <th class="py-3 px-3 text-right">HPP Asli /Pcs</th>
+              <th class="py-3 px-3 text-right text-indigo-600 font-extrabold bg-indigo-50/20">Harga Jual Ideal</th>
+              <th class="py-3 px-4 text-right text-emerald-700 font-extrabold bg-emerald-50/20">Rekomendasi Bulat</th>
+              <th class="py-3 px-3 text-right">Margin Laba /Pcs</th>
+              <th class="py-3 px-3 text-center">Margin %</th>
+              <th class="py-3 px-4 text-right">Total Potensi Laba</th>
+            </tr>
+          </thead>
+          <tbody id="retail-table-body" class="divide-y divide-slate-100 text-sm">
+            <!-- Isi di-generate dinamis oleh JS -->
+          </tbody>
+          <tfoot>
+            <tr class="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900 text-sm">
+              <td class="py-4 px-4 text-left">TOTAL HASIL JUAL RITEL</td>
+              <td id="total-qty-pcs" class="py-4 px-2 text-center font-mono">0 Pcs</td>
+              <td class="py-4 px-3 text-right">-</td>
+              <td class="py-4 px-3 text-right">-</td>
+              <td class="py-4 px-4 text-right">-</td>
+              <td class="py-4 px-3 text-right">-</td>
+              <td class="py-4 px-3 text-center">-</td>
+              <td id="total-projected-profit" class="py-4 px-4 text-right text-emerald-600 font-mono text-base">
+                Rp 0
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- BANNER VERIFIKASI KECOCOKAN -->
+    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+      <h3 class="font-bold text-slate-800 text-base mb-3 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="text-emerald-500 w-5 h-5"></i>
+        Verifikasi Kecocokan Data Fisik
+      </h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-150">
+          <span class="text-xs text-slate-400 uppercase font-bold">Total Nilai Bersih Faktur di Aplikasi:</span>
+          <div id="verified-grand-total" class="text-2xl font-black text-slate-900 font-mono mt-1">
+            Rp 0
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            (Harus sama persis dengan angka <strong class="text-blue-700">Rp 7.684.000</strong> pada lembar faktur fisik Anda jika menggunakan data asli bawaan).
+          </p>
+        </div>
+
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-150">
+          <span class="text-xs text-slate-400 uppercase font-bold">Total PPN Terdeteksi:</span>
+          <div id="verified-ppn-total" class="text-2xl font-black text-slate-900 font-mono mt-1">
+            Rp 0
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            (Nilai PPN 11% tersembunyi. Nilai PPN di lembar fisik faktur adalah <strong class="text-slate-700">Rp 761,477</strong>).
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- JAVASCRIPT LOGIKA APLIKASI -->
+  <script>
+    // Data default berdasarkan faktur asli dari gambar untuk inisialisasi awal
+    const DEFAULT_ITEMS = [
+      {
+        id: '1',
+        pcode: '351507',
+        name: 'LE MINERALE GALON 15L',
+        qty: 200,
+        grossPrice: 17250,
+        disc: 600,
+        packSize: 1,
+        unitName: 'Galon'
+      },
+      {
+        id: '2',
+        pcode: '351512',
+        name: 'LE MINERALE GT PESTA BOLA 12BTLX1500ML',
+        qty: 50,
+        grossPrice: 52500,
+        disc: 2200,
+        packSize: 12,
+        unitName: 'Botol'
+      },
+      {
+        id: '3',
+        pcode: '351520',
+        name: 'LE MINERALE 6BTLX3L',
+        qty: 30,
+        grossPrice: 48000,
+        disc: 4000,
+        packSize: 6,
+        unitName: 'Botol'
+      },
+      {
+        id: '4',
+        pcode: '351509',
+        name: 'LE MINERALE GALON 4GLX5L',
+        qty: 10,
+        grossPrice: 55400,
+        disc: 3500,
+        packSize: 4,
+        unitName: 'Galon'
+      }
+    ];
+
+    // State Aplikasi
+    let items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+    let ppnRate = 11;
+    let isPpnIncluded = true;
+    let globalTargetMargin = 15;
+    let globalRoundTo = 500;
+    const apiKey = ""; // API Key dikosongkan untuk runtime environment
+
+    // Format Rupiah Helper
+    function formatIDR(num) {
+      return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+      }).format(num);
+    }
+
+    // Inisialisasi ikon Lucide & Render pertama
+    window.onload = function() {
+      renderApp();
+      lucide.createIcons();
+    };
+
+    // Fungsi Render Utama
+    function renderApp() {
+      // 1. Render Tabel 1: Edit Data
+      const invoiceTableBody = document.getElementById('invoice-table-body');
+      invoiceTableBody.innerHTML = '';
+
+      let totalGrossAll = 0;
+      let totalDiscAll = 0;
+      let totalNettoAll = 0;
+      let totalQtyCtnAll = 0;
+      let totalPcsSoldCountAll = 0;
+      let totalProjectedProfitAll = 0;
+
+      // Map & kalkulasi internal item
+      const calculatedItems = items.map(item => {
+        const netCtn = Math.max(0, item.grossPrice - item.disc);
+        const subtotalNet = netCtn * item.qty;
+        const pricePerPcs = item.packSize > 0 ? (netCtn / item.packSize) : 0;
+        
+        totalGrossAll += item.grossPrice * item.qty;
+        totalDiscAll += item.disc * item.qty;
+        totalNettoAll += subtotalNet;
+        totalQtyCtnAll += item.qty;
+
+        // Margin Untung
+        const marginFactor = (100 - globalTargetMargin) / 100;
+        const rawRetailPrice = marginFactor > 0 ? (pricePerPcs / marginFactor) : pricePerPcs;
+
+        // Pembulatan
+        let roundedRetailPrice = rawRetailPrice;
+        if (globalRoundTo > 1) {
+          roundedRetailPrice = Math.ceil(rawRetailPrice / globalRoundTo) * globalRoundTo;
+        } else {
+          roundedRetailPrice = Math.round(rawRetailPrice);
+        }
+
+        const realProfitRp = roundedRetailPrice - pricePerPcs;
+        const realMarginPercent = roundedRetailPrice > 0 ? (realProfitRp / roundedRetailPrice) * 100 : 0;
+        const totalPcsSoldCount = item.qty * item.packSize;
+        const totalProjectedProfit = realProfitRp * totalPcsSoldCount;
+
+        totalPcsSoldCountAll += totalPcsSoldCount;
+        totalProjectedProfitAll += totalProjectedProfit;
+
+        return {
+          ...item,
+          netCtn,
+          subtotalNet,
+          pricePerPcs,
+          rawRetailPrice,
+          roundedRetailPrice,
+          realProfitRp,
+          realMarginPercent,
+          totalPcsSoldCount,
+          totalProjectedProfit
+        };
+      });
+
+      // PPN & Grand Total
+      let grandTotal = totalNettoAll;
+      let totalPpn = 0;
+      if (isPpnIncluded) {
+        const totalDpp = totalNettoAll / (1 + (ppnRate / 100));
+        totalPpn = totalNettoAll - totalDpp;
+      } else {
+        totalPpn = totalNettoAll * (ppnRate / 100);
+        grandTotal = totalNettoAll + totalPpn;
+      }
+
+      // Render Baris-Baris Tabel 1
+      calculatedItems.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/50 transition-all';
+        tr.innerHTML = `
+          <td class="py-3 px-4">
+            <input 
+              type="text" 
+              value="${item.name}"
+              onchange="handleItemChange('${item.id}', 'name', this.value)"
+              class="bg-transparent font-semibold text-slate-800 focus:bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none rounded px-1.5 py-0.5 w-full"
+            />
+            <div class="flex items-center gap-2 mt-0.5">
+              <span class="text-[10px] text-slate-400 font-mono">CODE:</span>
+              <input 
+                type="text" 
+                value="${item.pcode}"
+                onchange="handleItemChange('${item.id}', 'pcode', this.value)"
+                class="bg-transparent text-[10px] text-slate-500 font-mono focus:bg-white focus:outline-none rounded w-16"
+              />
+            </div>
+          </td>
+          <td class="py-3 px-2 text-center">
+            <input 
+              type="number" 
+              value="${item.qty}"
+              onchange="handleItemChange('${item.id}', 'qty', this.value)"
+              class="bg-slate-50 border border-slate-200 text-center rounded-lg p-1.5 w-full text-sm font-bold text-slate-800"
+              min="0"
+            />
+          </td>
+          <td class="py-3 px-2 text-center">
+            <input 
+              type="number" 
+              value="${item.grossPrice}"
+              onchange="handleItemChange('${item.id}', 'grossPrice', this.value)"
+              class="bg-slate-50 border border-slate-200 text-center rounded-lg p-1.5 w-full text-sm font-mono text-slate-800"
+              min="0"
+            />
+          </td>
+          <td class="py-3 px-2 text-center">
+            <input 
+              type="number" 
+              value="${item.disc}"
+              onchange="handleItemChange('${item.id}', 'disc', this.value)"
+              class="bg-slate-50 border border-slate-200 text-center rounded-lg p-1.5 w-full text-sm font-mono text-slate-800"
+              min="0"
+            />
+          </td>
+          <td class="py-3 px-2 text-center">
+            <input 
+              type="number" 
+              value="${item.packSize}"
+              onchange="handleItemChange('${item.id}', 'packSize', this.value)"
+              class="bg-slate-50 border border-slate-200 text-center rounded-lg p-1.5 w-full text-sm font-bold text-slate-800"
+              min="1"
+            />
+          </td>
+          <td class="py-3 px-4 text-right font-mono font-medium text-slate-700">
+            ${formatIDR(item.netCtn)}
+          </td>
+          <td class="py-3 px-4 text-right font-mono font-bold text-slate-900">
+            ${formatIDR(item.subtotalNet)}
+          </td>
+          <td class="py-3 px-2 text-center">
+            <button 
+              onclick="handleDeleteItem('${item.id}')"
+              class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+              title="Hapus"
+            >
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        invoiceTableBody.appendChild(tr);
+      });
+
+      // Update Total Footer Tabel 1
+      document.getElementById('total-qty-ctn').innerText = `${totalQtyCtnAll} Ctn`;
+      document.getElementById('total-disc').innerText = `-${formatIDR(totalDiscAll)}`;
+      document.getElementById('grand-total-invoice').innerText = formatIDR(grandTotal);
+
+      // 2. Render Tabel 2: Rekapitulasi Ritel
+      const retailTableBody = document.getElementById('retail-table-body');
+      retailTableBody.innerHTML = '';
+
+      calculatedItems.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/50 transition-all';
+        tr.innerHTML = `
+          <td class="py-4 px-4 font-semibold text-slate-800">
+            ${item.name}
+          </td>
+          <td class="py-4 px-2 text-center font-mono text-slate-600">
+            ${item.totalPcsSoldCount} <span class="text-xs text-slate-400">${item.unitName}</span>
+          </td>
+          <td class="py-4 px-3 text-right font-mono text-slate-900">
+            ${formatIDR(item.pricePerPcs)}
+          </td>
+          <td class="py-4 px-3 text-right font-mono text-indigo-700 bg-indigo-50/5">
+            ${formatIDR(item.rawRetailPrice)}
+          </td>
+          <td class="py-4 px-4 text-right font-mono font-black text-emerald-700 bg-emerald-50/10">
+            ${formatIDR(item.roundedRetailPrice)}
+          </td>
+          <td class="py-4 px-3 text-right font-mono text-slate-700">
+            +${formatIDR(item.realProfitRp)}
+          </td>
+          <td class="py-4 px-3 text-center">
+            <span class="font-bold bg-slate-100 px-2 py-0.5 rounded text-xs text-slate-800">
+              ${item.realMarginPercent.toFixed(1)}%
+            </span>
+          </td>
+          <td class="py-4 px-4 text-right font-mono font-bold text-emerald-600">
+            ${formatIDR(item.totalProjectedProfit)}
+          </td>
+        `;
+        retailTableBody.appendChild(tr);
+      });
+
+      // Update Total Footer Tabel 2
+      document.getElementById('total-qty-pcs').innerText = `${totalPcsSoldCountAll} Pcs`;
+      document.getElementById('total-projected-profit').innerText = formatIDR(totalProjectedProfitAll);
+
+      // 3. Update Banner Verifikasi
+      document.getElementById('verified-grand-total').innerText = formatIDR(grandTotal);
+      document.getElementById('verified-ppn-total').innerText = formatIDR(totalPpn);
+
+      // Re-trigger ikon Lucide yang baru di-render
+      lucide.createIcons();
+    }
+
+    // Fungsi Interaksi Edit Data
+    function handleItemChange(id, field, value) {
+      items = items.map(item => {
+        if (item.id === id) {
+          let parsedVal = value;
+          if (field !== 'pcode' && field !== 'name' && field !== 'unitName') {
+            parsedVal = parseFloat(value) || 0;
+          }
+          return { ...item, [field]: parsedVal };
+        }
+        return item;
+      });
+      renderApp();
+    }
+
+    function handleAddItem() {
+      const newItem = {
+        id: Date.now().toString(),
+        pcode: (351500 + items.length + 1).toString(),
+        name: 'PRODUK BARU',
+        qty: 0,
+        grossPrice: 0,
+        disc: 0,
+        packSize: 1,
+        unitName: 'Pcs'
+      };
+      items.push(newItem);
+      renderApp();
+    }
+
+    function handleDeleteItem(id) {
+      if (items.length <= 1) {
+        items = [{
+          id: '1',
+          pcode: '',
+          name: 'PRODUK KOSONG',
+          qty: 0,
+          grossPrice: 0,
+          disc: 0,
+          packSize: 1,
+          unitName: 'Pcs'
+        }];
+      } else {
+        items = items.filter(item => item.id !== id);
+      }
+      renderApp();
+    }
+
+    function togglePpnMode(isIncluded) {
+      isPpnIncluded = isIncluded;
+      
+      const btnInclude = document.getElementById('btn-ppn-include');
+      const btnExclude = document.getElementById('btn-ppn-exclude');
+      
+      if (isIncluded) {
+        btnInclude.className = "flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm";
+        btnExclude.className = "flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900";
+      } else {
+        btnExclude.className = "flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm";
+        btnInclude.className = "flex-1 text-center py-2 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900";
+      }
+
+      renderApp();
+    }
+
+    function updateMargin(value) {
+      globalTargetMargin = parseInt(value);
+      document.getElementById('margin-value-label').innerText = `${value}%`;
+      renderApp();
+    }
+
+    function updateRounding(value) {
+      globalRoundTo = parseInt(value);
+      renderApp();
+    }
+
+    function handleReset() {
+      items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+      ppnRate = 11;
+      isPpnIncluded = true;
+      globalTargetMargin = 15;
+      globalRoundTo = 500;
+      
+      document.getElementById('margin-slider').value = 15;
+      document.getElementById('margin-value-label').innerText = "15%";
+      document.getElementById('rounding-select').value = 500;
+      
+      togglePpnMode(true);
+      removeImage();
+      renderApp();
+    }
+
+    // Fungsi Upload dan OCR menggunakan Gemini API (Sesuai Regulasi Sandbox)
+    function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      // Sembunyikan status default, tampilkan status menganalisis
+      document.getElementById('ocr-status-default').classList.add('hidden');
+      document.getElementById('ocr-status-analyzing').classList.remove('hidden');
+      document.getElementById('ocr-status-error').classList.add('hidden');
+      document.getElementById('ocr-status-success').classList.add('hidden');
+
+      const reader = new FileReader();
+      reader.onloadend = function() {
+        // Tampilkan preview lokal
+        const container = document.getElementById('image-preview-container');
+        const img = document.getElementById('image-preview');
+        img.src = reader.result;
+        container.classList.remove('hidden');
+
+        // Panggil integrasi API Gemini 2.5 Flash
+        const base64Data = reader.result.split(',')[1];
+        analyzeImageWithGemini(base64Data, file.type);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeImage() {
+      document.getElementById('image-upload').value = '';
+      document.getElementById('image-preview-container').classList.add('hidden');
+      document.getElementById('ocr-status-default').classList.remove('hidden');
+      document.getElementById('ocr-status-analyzing').classList.add('hidden');
+      document.getElementById('ocr-status-error').classList.add('hidden');
+      document.getElementById('ocr-status-success').classList.add('hidden');
+    }
+
+    async function analyzeImageWithGemini(base64Data, mimeType) {
+      const prompt = `Analisis gambar faktur tunai ini dan ekstrak data tabel produk yang dibeli.
+Format output harus berupa JSON saja tanpa tambahan kata apa pun (no markdown formatting, no backticks, just raw JSON).
+Skema JSON harus berbentuk array seperti contoh di bawah ini:
+[
+  {
+    "pcode": "351507",
+    "name": "LE MINERALE GALON 15L",
+    "qty": 200,
+    "grossPrice": 17250,
+    "disc": 600,
+    "packSize": 1,
+    "unitName": "Galon"
+  }
+]
+
+Aturan pembacaan:
+1. "pcode" adalah kode produk (misal: 351507).
+2. "name" adalah nama produk (misal: LE MINERALE GALON 15L).
+3. "qty" adalah jumlah BSR/Karton (misal: 200).
+4. "grossPrice" adalah harga per karton sebelum diskon/H Ctn (misal: 17250).
+5. "disc" adalah potongan diskon. Jika kosong isi 0.
+6. "packSize" adalah isi unit per karton. Tolong analisis dari nama barangnya. Contoh: jika "GALON 15L" biasanya isi 1, jika "12BTLX1500ML" maka isi 12, jika "6BTLX3L" maka isi 6, jika "4GLX5L" maka isi 4.
+7. "unitName" adalah satuan terkecil produk.`;
+
+      // Implementasi Retry dengan Exponential Backoff hingga 5 Kali
+      const runOcrWithRetry = async (retries = 5, delay = 1000) => {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+          const response = await fetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType: mimeType, data: base64Data } }
+                  ]
+                }
+              ],
+              generationConfig: {
+                responseMimeType: "application/json"
+              }
+            })
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+
+          const result = await response.json();
+          const textResponse = result.candidates?.[0]?.content?.parts?.[0]?.text;
+          
+          if (!textResponse) {
+            throw new Error("Gagal mengambil teks respon dari model Gemini.");
+          }
+
+          const parsedData = JSON.parse(textResponse.trim());
+          
+          if (Array.isArray(parsedData) && parsedData.length > 0) {
+            // Mapping data baru ke array item
+            items = parsedData.map((item, idx) => ({
+              id: (Date.now() + idx).toString(),
+              pcode: item.pcode || '',
+              name: item.name || 'Produk Tanpa Nama',
+              qty: parseFloat(item.qty) || 0,
+              grossPrice: parseFloat(item.grossPrice) || 0,
+              disc: parseFloat(item.disc) || 0,
+              packSize: parseFloat(item.packSize) || 1,
+              unitName: item.unitName || 'Pcs'
+            }));
+            
+            // Perbarui UI status sukses
+            document.getElementById('ocr-status-analyzing').classList.add('hidden');
+            document.getElementById('ocr-status-success').classList.remove('hidden');
+            renderApp();
+          } else {
+            throw new Error("Struktur array data JSON tidak valid.");
+          }
+
+        } catch (err) {
+          if (retries > 1) {
+            await new Promise(res => setTimeout(res, delay));
+            return runOcrWithRetry(retries - 1, delay * 2);
+          } else {
+            // Tampilkan error jika seluruh percobaan gagal
+            document.getElementById('ocr-status-analyzing').classList.add('hidden');
+            const errBox = document.getElementById('ocr-status-error');
+            document.getElementById('ocr-error-text').innerText = "Gagal memproses gambar otomatis. Silakan periksa kembali foto atau input data secara manual.";
+            errBox.classList.remove('hidden');
+          }
+        }
+      };
+
+      await runOcrWithRetry();
+    }
+  </script>
+
+</body>
+</html>
